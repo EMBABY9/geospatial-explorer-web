@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geospatial Platforms Explorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
+        :root {
+            --bg-primary: #0a0e1a;
+            --bg-secondary: #111827;
+            --bg-card: rgba(17, 24, 39, 0.7);
+            --bg-card-hover: rgba(30, 41, 59, 0.8);
+            --border-subtle: rgba(148, 163, 184, 0.1);
+            --border-glow: rgba(56, 189, 248, 0.3);
+            --accent-teal: #2dd4bf;
+            --accent-cyan: #22d3ee;
+            --accent-emerald: #34d399;
+            --accent-amber: #fbbf24;
+            --accent-red: #f87171;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+        }
+
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(56, 189, 248, 0.3) transparent;
+        }
+
+        *::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        *::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        *::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.3);
+            border-radius: 4px;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated background orbs */
+        .bg-orbs {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .bg-orbs::before,
+        .bg-orbs::after {
+            content: '';
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(120px);
+            opacity: 0.15;
+            animation: float 20s ease-in-out infinite;
+        }
+
+        .bg-orbs::before {
+            width: 600px;
+            height: 600px;
+            background: linear-gradient(135deg, #0d9488, #22d3ee);
+            top: -200px;
+            right: -100px;
+        }
+
+        .bg-orbs::after {
+            width: 500px;
+            height: 500px;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            bottom: -150px;
+            left: -100px;
+            animation-delay: -10s;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(30px, -30px) scale(1.05); }
+            66% { transform: translate(-20px, 20px) scale(0.95); }
+        }
+
+        /* Noise texture overlay */
+        .noise-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            opacity: 0.03;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+
+        .main-content {
+            position: relative;
+            z-index: 2;
+        }
+
+        /* Gradient text */
+        .gradient-text {
+            background: linear-gradient(135deg, #2dd4bf 0%, #22d3ee 50%, #818cf8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .gradient-text-warm {
+            background: linear-gradient(135deg, #fbbf24 0%, #f97316 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* Glass card base */
+        .glass-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-subtle);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-card:hover {
+            background: var(--bg-card-hover);
+            border-color: rgba(148, 163, 184, 0.2);
+        }
+
+        /* Platform card */
+        .platform-card {
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .platform-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1px;
+            background: linear-gradient(135deg, transparent, transparent);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            transition: background 0.4s ease;
+            pointer-events: none;
+        }
+
+        .platform-card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3), 0 0 30px rgba(45, 212, 191, 0.08);
+        }
+
+        .platform-card:hover::before {
+            background: linear-gradient(135deg, rgba(45, 212, 191, 0.4), rgba(34, 211, 238, 0.2), rgba(129, 140, 248, 0.3));
+        }
+
+        /* Shimmer effect on hover */
+        .platform-card::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(
+                45deg,
+                transparent 40%,
+                rgba(45, 212, 191, 0.03) 50%,
+                transparent 60%
+            );
+            transform: translateX(-100%);
+            transition: none;
+            pointer-events: none;
+        }
+
+        .platform-card:hover::after {
+            animation: shimmer 1.5s ease forwards;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .selected-card {
+            border-color: var(--accent-teal) !important;
+            box-shadow: 0 0 0 1px var(--accent-teal), 0 0 30px rgba(45, 212, 191, 0.15), 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .selected-card::before {
+            background: linear-gradient(135deg, rgba(45, 212, 191, 0.5), rgba(34, 211, 238, 0.3), rgba(129, 140, 248, 0.4)) !important;
+        }
+
+        /* Filter buttons */
+        .filter-btn {
+            position: relative;
+            padding: 0.5rem 1.25rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            letter-spacing: 0.01em;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid var(--border-subtle);
+            background: rgba(17, 24, 39, 0.6);
+            backdrop-filter: blur(10px);
+            color: var(--text-secondary);
+            overflow: hidden;
+        }
+
+        .filter-btn::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .filter-btn[data-filter="all"]::before {
+            background: linear-gradient(135deg, rgba(45, 212, 191, 0.15), rgba(34, 211, 238, 0.1));
+        }
+
+        .filter-btn[data-filter="cog-full"]::before {
+            background: linear-gradient(135deg, rgba(45, 212, 191, 0.15), rgba(52, 211, 153, 0.1));
+        }
+
+        .filter-btn[data-filter="free-egress"]::before {
+            background: linear-gradient(135deg, rgba(251, 191, 36, 0.15), rgba(249, 115, 22, 0.1));
+        }
+
+        .filter-btn:hover {
+            border-color: rgba(148, 163, 184, 0.3);
+            transform: translateY(-1px);
+        }
+
+        .filter-btn:hover::before {
+            opacity: 1;
+        }
+
+        .filter-btn.active {
+            color: var(--text-primary);
+            border-color: var(--accent-teal);
+            box-shadow: 0 0 20px rgba(45, 212, 191, 0.15);
+        }
+
+        .filter-btn.active::before {
+            opacity: 1;
+        }
+
+        .filter-btn[data-filter="all"].active {
+            border-color: var(--accent-cyan);
+            box-shadow: 0 0 20px rgba(34, 211, 238, 0.15);
+        }
+
+        .filter-btn[data-filter="free-egress"].active {
+            border-color: var(--accent-amber);
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.15);
+        }
+
+        /* Detail panel */
+        #detail-panel {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            border: 1px solid var(--border-subtle);
+            position: relative;
+            overflow: hidden;
+            animation: panelSlideIn 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        #detail-panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--accent-teal), var(--accent-cyan), var(--accent-emerald));
+        }
+
+        @keyframes panelSlideIn {
+            0% {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Section headers */
+        .section-divider {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .section-divider::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: linear-gradient(90deg, var(--border-subtle), transparent);
+        }
+
+        /* Source link styling */
+        .source-link {
+            display: inline-flex;
+            align-items: center;
+            margin-top: 0.375rem;
+            padding: 0.5rem 1rem;
+            background: rgba(45, 212, 191, 0.08);
+            border-left: 3px solid var(--accent-teal);
+            border-radius: 0.5rem;
+            font-size: 0.8125rem;
+            text-decoration: none;
+            color: var(--accent-teal);
+            transition: all 0.3s ease;
+        }
+
+        .source-link:hover {
+            background: rgba(45, 212, 191, 0.15);
+            transform: translateX(4px);
+            box-shadow: 0 0 15px rgba(45, 212, 191, 0.1);
+        }
+
+        .sources-section {
+            margin-top: 2rem;
+            padding-top: 2rem;
+            border-top: 1px solid var(--border-subtle);
+        }
+
+        .source-item {
+            margin-bottom: 0.75rem;
+            font-size: 0.875rem;
+        }
+
+        .source-label {
+            font-weight: 600;
+            color: var(--text-muted);
+            font-size: 0.8125rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        /* Chart container */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+
+        /* Charts section glass card */
+        .charts-glass {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            border: 1px solid var(--border-subtle);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .charts-glass::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-teal), var(--accent-emerald));
+        }
+
+        /* Info cards at bottom */
+        .info-card {
+            position: relative;
+            overflow: hidden;
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-subtle);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .info-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .info-card-amber::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: 4px;
+            background: linear-gradient(180deg, var(--accent-amber), #f97316);
+        }
+
+        .info-card-red::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: 4px;
+            background: linear-gradient(180deg, var(--accent-red), #dc2626);
+        }
+
+        /* Code block styling */
+        .code-block {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(148, 163, 184, 0.08);
+            font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+        }
+
+        /* Badge styling */
+        .badge-full {
+            background: rgba(45, 212, 191, 0.12);
+            color: var(--accent-teal);
+            border: 1px solid rgba(45, 212, 191, 0.2);
+        }
+
+        .badge-partial {
+            background: rgba(251, 191, 36, 0.12);
+            color: var(--accent-amber);
+            border: 1px solid rgba(251, 191, 36, 0.2);
+        }
+
+        .badge-no {
+            background: rgba(248, 113, 113, 0.12);
+            color: var(--accent-red);
+            border: 1px solid rgba(248, 113, 113, 0.2);
+        }
+
+        /* Detail panel section headings */
+        .detail-heading {
+            position: relative;
+            display: inline-block;
+        }
+
+        .detail-heading::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 0;
+            width: 40px;
+            height: 2px;
+            border-radius: 1px;
+        }
+
+        .detail-heading-teal::after {
+            background: linear-gradient(90deg, var(--accent-teal), transparent);
+        }
+
+        .detail-heading-amber::after {
+            background: linear-gradient(90deg, var(--accent-amber), transparent);
+        }
+
+        .detail-heading-slate::after {
+            background: linear-gradient(90deg, var(--text-muted), transparent);
+        }
+
+        /* Fade in animation for sections */
+        .fade-in-up {
+            animation: fadeInUp 0.6s ease-out forwards;
+        }
+
+        @keyframes fadeInUp {
+            0% {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Stagger animations */
+        .stagger-1 { animation-delay: 0.1s; opacity: 0; }
+        .stagger-2 { animation-delay: 0.2s; opacity: 0; }
+        .stagger-3 { animation-delay: 0.3s; opacity: 0; }
+        .stagger-4 { animation-delay: 0.4s; opacity: 0; }
+
+        /* Pulse dot animation for active states */
+        .pulse-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.4; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.2); }
+        }
+
+        /* Subtle grid pattern for header */
+        .grid-pattern {
+            background-image: 
+                linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+    </style>
+</head>
+
+<body class="antialiased">
+
+    <div class="bg-orbs"></div>
+    <div class="noise-overlay"></div>
+
+    <div class="main-content max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+        <header class="mb-16 text-center grid-pattern py-12 rounded-3xl fade-in-up">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-cyan-500/20 bg-cyan-500/5 mb-6">
+                <span class="pulse-dot bg-cyan-400"></span>
+                <span class="text-xs font-semibold text-cyan-400 uppercase tracking-widest">Live Platform Analysis</span>
+            </div>
+            <h1 class="text-5xl md:text-6xl font-black tracking-tight mb-5">
+                <span class="gradient-text">Geospatial Platforms</span>
+                <br>
+                <span class="text-slate-200">Explorer</span>
+            </h1>
+            <p class="text-lg text-slate-400 max-w-3xl mx-auto leading-relaxed">An interactive analysis of major cloud-based Earth
+                observation data providers. Explore rate limits, egress costs, and infrastructure suitability to select
+                the optimal platform for your remote sensing workflows.</p>
+        </header>
+
+        <section class="mb-20 fade-in-up stagger-1">
+            <div class="mb-8">
+                <div class="section-divider">
+                    <h2 class="text-2xl font-bold text-slate-100 whitespace-nowrap">Platform Directory & Deep Dive</h2>
+                </div>
+                <p class="text-slate-400 mt-3 max-w-3xl">Select a platform from the grid below to view its complete operational
+                    profile. Use the filters to quickly highlight platforms meeting specific technical criteria, such as
+                    Cloud Optimized GeoTIFF (COG) readiness.</p>
+            </div>
+
+            <div class="flex flex-wrap gap-3 mb-8" id="filter-controls">
+                <button data-filter="all"
+                    class="filter-btn active">
+                    <span class="relative z-10">Show All</span>
+                </button>
+                <button data-filter="cog-full"
+                    class="filter-btn">
+                    <span class="relative z-10">Full COG Support</span>
+                </button>
+                <button data-filter="free-egress"
+                    class="filter-btn">
+                    <span class="relative z-10">100% Free Transfer</span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8" id="platform-grid">
+            </div>
+
+            <div id="detail-panel" class="hidden rounded-2xl p-6 md:p-8 mt-8">
+                <div
+                    class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-700/50 pb-6 mb-8">
+                    <div>
+                        <h3 id="dp-title" class="text-3xl font-bold gradient-text"></h3>
+                        <p id="dp-suitability" class="text-slate-400 mt-2 font-medium leading-relaxed"></p>
+                    </div>
+                    <div id="dp-cog-badge" class="mt-4 md:mt-0 px-4 py-1.5 rounded-full text-sm font-semibold"></div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-10">
+                    <div>
+                        <h4 class="text-base font-semibold text-slate-200 mb-3 detail-heading detail-heading-teal">Rate Limit
+                            & Concurrency</h4>
+                        <p id="dp-rate" class="text-slate-400 leading-relaxed"></p>
+                        <div id="dp-rate-source" class="source-item"></div>
+                    </div>
+                    <div>
+                        <h4 class="text-base font-semibold text-slate-200 mb-3 detail-heading detail-heading-amber">Data
+                            Egress & Costs</h4>
+                        <p id="dp-cost" class="text-slate-400 leading-relaxed"></p>
+                        <div id="dp-cost-source" class="source-item"></div>
+                    </div>
+                    <div class="md:col-span-2">
+                        <h4 class="text-base font-semibold text-slate-200 mb-3 detail-heading detail-heading-slate">Supported
+                            Collections</h4>
+                        <p id="dp-collections" class="text-slate-400 leading-relaxed"></p>
+                        <div id="dp-collections-source" class="source-item"></div>
+                    </div>
+                </div>
+
+                <div id="dp-sources" class="sources-section">
+                    <h4 class="text-base font-semibold text-slate-200 mb-5 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+                        Direct Sources & References
+                    </h4>
+                    <div id="dp-sources-list" class="space-y-2"></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="mb-20 charts-glass rounded-2xl p-8 md:p-10 fade-in-up stagger-2">
+            <div class="mb-10">
+                <div class="section-divider">
+                    <h2 class="text-2xl font-bold text-slate-100 whitespace-nowrap">Comparative Analytics</h2>
+                </div>
+                <p class="text-slate-400 mt-3 max-w-3xl">Visualizing key architectural differences across platforms. The Concurrency
+                    Index translates complex rate limits into a standardized 1-100 scale, while the COG adoption chart
+                    highlights the industry shift towards cloud-native data formats.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+
+                <div class="flex flex-col">
+                    <h3 class="text-center font-bold text-slate-300 mb-4 text-lg">Relative Concurrency Capacity Index</h3>
+                    <div class="chart-container">
+                        <canvas id="concurrencyChart"></canvas>
+                    </div>
+                    <p class="text-sm text-slate-500 mt-5 text-center leading-relaxed">Index is estimated based on qualitative platform
+                        documentation. Higher scores indicate greater capability to handle massive parallel requests
+                        without 429/503 errors.</p>
+                </div>
+
+                <div class="flex flex-col">
+                    <h3 class="text-center font-bold text-slate-300 mb-4 text-lg">Cloud Optimized GeoTIFF (COG) Adoption</h3>
+                    <div class="chart-container">
+                        <canvas id="cogChart"></canvas>
+                    </div>
+                    <p class="text-sm text-slate-500 mt-5 text-center leading-relaxed">Full support enables efficient partial reading
+                        and streaming without downloading entire files, significantly accelerating cloud workflows.</p>
+                </div>
+
+            </div>
+        </section>
+
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8 fade-in-up stagger-3">
+            <div class="info-card info-card-amber rounded-2xl p-7 pl-8">
+                <h3 class="text-xl font-bold text-slate-100 mb-4 flex items-center gap-3">
+                    <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xl">&#128176;</span>
+                    Payment Systems Architecture
+                </h3>
+                <p class="text-slate-400 mb-5">Understanding cloud egress models is critical for large-scale processing:
+                </p>
+                <ul class="space-y-3 text-slate-400">
+                    <li class="flex items-start gap-3">
+                        <span class="mt-2 w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0"></span>
+                        <span><strong class="text-slate-200">Azure (Microsoft):</strong> Users bear transfer costs to local machines after exhausting
+                        the initial 100GB free monthly tier.</span>
+                    </li>
+                    <li class="flex items-start gap-3">
+                        <span class="mt-2 w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0"></span>
+                        <span><strong class="text-slate-200">AWS (Amazon):</strong> Features a dual-system based on bucket configuration. In <em class="text-amber-300">Open
+                            Data</em> buckets, Amazon covers the transfer fees. In <em class="text-amber-300">Requester Pays</em> buckets, the
+                        user's AWS account is billed for the transfer.</span>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="info-card info-card-red rounded-2xl p-7 pl-8">
+                <h3 class="text-xl font-bold text-slate-100 mb-4 flex items-center gap-3">
+                    <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/20 text-xl">&#9888;&#65039;</span>
+                    Performance & Error Handling
+                </h3>
+                <p class="text-slate-400 mb-5">All listed platforms employ automated throttling mechanisms to maintain
+                    systemic stability. Developers must implement resilient code:</p>
+                <div class="code-block p-5 rounded-xl text-sm text-slate-300 leading-relaxed">
+                    <span class="text-slate-500">// Throttling Response Pattern</span><br>
+                    <span class="text-red-400">If</span> (requests_too_fast):<br>
+                    &nbsp;&nbsp;<span class="text-amber-400">Returns</span> <span class="text-cyan-300">429</span> <span class="text-slate-500">(Too Many Requests)</span><br>
+                    &nbsp;&nbsp;<span class="text-amber-400">Returns</span> <span class="text-cyan-300">503</span> <span class="text-slate-500">(SlowDown)</span><br>
+                    <span class="text-slate-500">// Recommended Action:</span><br>
+                    <span class="text-emerald-400">Action:</span> Implement Exponential Backoff Retry Strategy
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        const platformsData = [
+            {
+                id: 'microsoft',
+                name: 'Microsoft Planetary Computer',
+                rate: 'Dynamic: Based on IP, Region, and API Key. No fixed official number.',
+                cost: 'First 100GB/month Free. After that, $0.087 per 1GB for data transferred outside Azure.',
+                collections: 'Available (Sentinel-2, Landsat, MODIS).',
+                cogStatus: 'Full',
+                cogDesc: 'Yes (Full); optimized for streaming and partial reads.',
+                suitability: 'Suitable for AI/GIS; returns 429 errors under heavy pressure; internal processing is cheapest.',
+                freeTransfer: false,
+                concurrencyScore: 85,
+                sources: {
+                    rate: 'https://planetarycomputer.microsoft.com/docs/concepts/sas/',
+                    cost: 'https://azure.microsoft.com/en-us/pricing/details/bandwidth/',
+                    collections: 'https://planetarycomputer.microsoft.com/catalog',
+                    cog: 'https://planetarycomputer.microsoft.com/docs/quickstarts/reading-stac/'
+                }
+            },
+            {
+                id: 'aws',
+                name: 'Amazon S3 (AWS)',
+                rate: 'Very High: 3,500 write and 5,500 read requests per second per prefix.',
+                cost: 'Two Systems: 1. Owner Pays (AWS Open Data): Completely Free. 2. Requester Pays: User pays all fees DATA Egress (0.09$)per GB.',
+                collections: 'Extensive;  Landsat, and Sentinel collections.',
+                cogStatus: 'Full',
+                cogDesc: 'Yes; industry standard for cloud-native data access.',
+                suitability: 'Best for high scalability; handles traffic spikes via partitioning, may return temporary 503.',
+                freeTransfer: false,
+                concurrencyScore: 100,
+                sources: {
+                    rate: 'https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html',
+                    cost: 'https://aws.amazon.com/s3/pricing/',
+                    collections: 'https://registry.opendata.aws/',
+                    cog: 'https://registry.opendata.aws/usgs-landsat/'
+                }
+            },
+            {
+                id: 'nasa',
+                name: 'NASA Earthdata',
+                rate: 'Flexible: Approx. 25 requests/sec per IP (Soft limit).',
+                cost: '100% Free; no costs for downloading or transferring data.',
+                collections: 'Includes Landsat (with USGS) and HLS (Harmonized Landsat Sentinel).',
+                cogStatus: 'Partial',
+                cogDesc: 'Partial; modern datasets (HLS) are COG, older ones are HDF/NetCDF.',
+                suitability: 'Extremely stable archive; may return 429 errors if it detects scraping or overloading.',
+                freeTransfer: true,
+                concurrencyScore: 70,
+                sources: {
+                    rate: 'https://forum.earthdata.nasa.gov/viewtopic.php?t=3734',
+                    cost: 'https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-information-guidance',
+                    collections: 'https://www.earthdata.nasa.gov/data/catalog',
+                    cog: 'https://forum.earthdata.nasa.gov/viewtopic.php?t=3734'
+                }
+            },
+            {
+                id: 'cdse',
+                name: 'Copernicus CDSE',
+                rate: 'Limited: ~5 requests/sec for STAC. Monthly transfer limit of 12TB.',
+                cost: 'Free for raw data downloads. Costs apply only for cloud computing or advanced services.',
+                collections: 'Focuses on Sentinel (1, 2, 3).',
+                cogStatus: 'Partial',
+                cogDesc: 'Partial; not all data is COG-native (some are in SAFE format).',
+                suitability: 'Good for research; applies dynamic throttling and returns 429 if request rates are too high.',
+                freeTransfer: true,
+                concurrencyScore: 40,
+                sources: {
+                    rate: 'https://documentation.dataspace.copernicus.eu/Quotas.html',
+                    cost: 'https://dataspace.copernicus.eu/news/2024-6-7-update-increased-monthly-transfer-limit-6tb-12tb-cdse-users',
+                    collections: 'https://dataspace.copernicus.eu/data-collections',
+                    cog: 'https://documentation.dataspace.copernicus.eu/Quotas.html'
+                }
+            },
+            {
+                id: 'usgs',
+                name: 'USGS M2M API',
+                rate: 'Strict: 50 logins/5min, 15,000 downloads/15min. Only 1 concurrent request per user.',
+                cost: 'Free for academic use; supports Requester Pays for some cloud workflows.',
+                collections: 'Primarily Landsat.',
+                cogStatus: 'No',
+                cogDesc: 'No; most products are delivered as traditional bundles (tar files).',
+                suitability: 'Not suitable for high concurrency; one-request limit causes frequent 15-minute lockouts.',
+                freeTransfer: true,
+                concurrencyScore: 10,
+                sources: {
+                    rate: 'https://m2m.cr.usgs.gov/api/docs/json/',
+                    cost: 'https://www.usgs.gov/media/files/m2m-application-token-documentation',
+                    collections: 'https://m2m.cr.usgs.gov/',
+                    cog: 'https://m2m.cr.usgs.gov/api/docs/json/'
+                }
+            },
+            {
+                id: 'eodc',
+                name: 'EODC Platform',
+                rate: 'Quota-based: ~120 requests/min for some services.',
+                cost: 'Project-based agreement; transfer costs apply if moving data outside the academic network.',
+                collections: 'Supports Sentinel and Landsat for research projects.',
+                cogStatus: 'Full',
+                cogDesc: 'Yes; supports COG via S3 object storage.',
+                suitability: 'A hybrid HPC + Cloud infrastructure; best for large batch processing rather than a developer API.',
+                freeTransfer: false,
+                concurrencyScore: 50,
+                sources: {
+                    rate: 'https://docs.eodc.eu/services/stac.html',
+                    cost: 'https://docs.eodc.eu/overview/funding.html',
+                    collections: 'https://docs.eodc.eu/',
+                    cog: 'https://docs.eodc.eu/services/stac.html'
+                }
+            }
+        ];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const gridContainer = document.getElementById('platform-grid');
+            const detailPanel = document.getElementById('detail-panel');
+            const filterButtons = document.querySelectorAll('#filter-controls button');
+
+            let chartsInitialized = false;
+
+            function renderGrid(filter = 'all') {
+                gridContainer.innerHTML = '';
+
+                platformsData.forEach((platform, index) => {
+                    if (filter === 'cog-full' && platform.cogStatus !== 'Full') return;
+                    if (filter === 'free-egress' && platform.freeTransfer !== true) return;
+
+                    const card = document.createElement('div');
+                    card.className = 'platform-card glass-card rounded-2xl p-6 cursor-pointer flex flex-col justify-between';
+                    card.dataset.id = platform.id;
+                    card.style.animationDelay = `${index * 0.08}s`;
+
+                    let badgeClass = platform.cogStatus === 'Full' ? 'badge-full' :
+                        (platform.cogStatus === 'Partial' ? 'badge-partial' : 'badge-no');
+
+                    let statusDot = platform.cogStatus === 'Full' ? 'bg-emerald-400' :
+                        (platform.cogStatus === 'Partial' ? 'bg-amber-400' : 'bg-red-400');
+
+                    let concurrencyBar = Math.max(8, platform.concurrencyScore);
+
+                    card.innerHTML = `
+                        <div>
+                            <div class="flex justify-between items-start mb-4">
+                                <h3 class="text-lg font-bold text-slate-100 leading-tight">${platform.name}</h3>
+                            </div>
+                            <p class="text-sm text-slate-400 line-clamp-3 mb-5 leading-relaxed">${platform.suitability}</p>
+                        </div>
+                        <div class="mt-auto">
+                            <div class="flex items-center gap-3 mb-4">
+                                <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                    <div class="h-full rounded-full transition-all duration-700" style="width: ${concurrencyBar}%; background: linear-gradient(90deg, #2dd4bf, #22d3ee);"></div>
+                                </div>
+                                <span class="text-xs font-bold text-cyan-400">${platform.concurrencyScore}</span>
+                            </div>
+                            <div class="flex justify-between items-center pt-4 border-t border-slate-700/50">
+                                <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">COG Support</span>
+                                <span class="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full ${badgeClass}">
+                                    <span class="w-1.5 h-1.5 rounded-full ${statusDot}"></span>
+                                    ${platform.cogStatus}
+                                </span>
+                            </div>
+                        </div>
+                    `;
+
+                    card.addEventListener('click', () => selectPlatform(platform.id));
+                    gridContainer.appendChild(card);
+                });
+            }
+
+            function selectPlatform(id) {
+                document.querySelectorAll('.platform-card').forEach(c => c.classList.remove('selected-card'));
+                const selectedCard = document.querySelector(`.platform-card[data-id="${id}"]`);
+                if (selectedCard) selectedCard.classList.add('selected-card');
+
+                const data = platformsData.find(p => p.id === id);
+                if (!data) return;
+
+                document.getElementById('dp-title').textContent = data.name;
+                document.getElementById('dp-suitability').textContent = data.suitability;
+                document.getElementById('dp-rate').textContent = data.rate;
+                document.getElementById('dp-cost').textContent = data.cost;
+                document.getElementById('dp-collections').textContent = data.collections;
+
+                const badge = document.getElementById('dp-cog-badge');
+                badge.textContent = `COG: ${data.cogDesc}`;
+                let badgeClass = data.cogStatus === 'Full' ? 'badge-full' :
+                    (data.cogStatus === 'Partial' ? 'badge-partial' : 'badge-no');
+                badge.className = 'mt-4 md:mt-0 px-4 py-1.5 rounded-full text-sm font-semibold ' + badgeClass;
+
+                // Update sources
+                const sourcesList = document.getElementById('dp-sources-list');
+                sourcesList.innerHTML = `
+                    <div class="source-item">
+                        <span class="source-label">Rate Limits:</span>
+                        <a href="${data.sources.rate}" target="_blank" class="source-link">&#128214; Official Documentation</a>
+                    </div>
+                    <div class="source-item">
+                        <span class="source-label">Data Egress & Costs:</span>
+                        <a href="${data.sources.cost}" target="_blank" class="source-link">&#128214; Official Documentation</a>
+                    </div>
+                    <div class="source-item">
+                        <span class="source-label">Supported Collections:</span>
+                        <a href="${data.sources.collections}" target="_blank" class="source-link">&#128214; Data Catalog</a>
+                    </div>
+                    <div class="source-item">
+                        <span class="source-label">COG Support:</span>
+                        <a href="${data.sources.cog}" target="_blank" class="source-link">&#128214; Technical Details</a>
+                    </div>
+                `;
+
+                detailPanel.classList.remove('hidden');
+                detailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+
+            filterButtons.forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    filterButtons.forEach(b => {
+                        b.classList.remove('active');
+                    });
+
+                    const clickedBtn = e.target.closest('.filter-btn');
+                    if (clickedBtn) clickedBtn.classList.add('active');
+
+                    const filter = clickedBtn ? clickedBtn.dataset.filter : 'all';
+                    renderGrid(filter);
+                    detailPanel.classList.add('hidden');
+                });
+            });
+
+            function initCharts() {
+                if (chartsInitialized) return;
+
+                const ctxBar = document.getElementById('concurrencyChart').getContext('2d');
+                const labels = platformsData.map(p => p.name.split(' ')[0]);
+                const concurrencyData = platformsData.map(p => p.concurrencyScore);
+
+                // Create gradient for bar chart
+                const barGradient = ctxBar.createLinearGradient(0, 0, 0, 350);
+                barGradient.addColorStop(0, '#2dd4bf');
+                barGradient.addColorStop(1, '#0d9488');
+
+                const barHoverGradient = ctxBar.createLinearGradient(0, 0, 0, 350);
+                barHoverGradient.addColorStop(0, '#22d3ee');
+                barHoverGradient.addColorStop(1, '#2dd4bf');
+
+                new Chart(ctxBar, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Concurrency Capacity Index',
+                            data: concurrencyData,
+                            backgroundColor: barGradient,
+                            hoverBackgroundColor: barHoverGradient,
+                            borderRadius: 6,
+                            borderWidth: 0,
+                            borderSkipped: false
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                                borderColor: 'rgba(45, 212, 191, 0.3)',
+                                borderWidth: 1,
+                                titleColor: '#e2e8f0',
+                                bodyColor: '#94a3b8',
+                                cornerRadius: 8,
+                                padding: 12,
+                                titleFont: { weight: '600' },
+                                callbacks: {
+                                    label: function (context) {
+                                        return 'Index Score: ' + context.raw;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 100,
+                                grid: {
+                                    color: 'rgba(148, 163, 184, 0.06)',
+                                    drawBorder: false
+                                },
+                                ticks: {
+                                    color: '#64748b',
+                                    font: { size: 11 }
+                                },
+                                border: { display: false }
+                            },
+                            x: {
+                                grid: { display: false },
+                                ticks: {
+                                    maxRotation: 45,
+                                    minRotation: 45,
+                                    color: '#94a3b8',
+                                    font: { size: 11, weight: '500' }
+                                },
+                                border: { display: false }
+                            }
+                        }
+                    }
+                });
+
+                const ctxDoughnut = document.getElementById('cogChart').getContext('2d');
+                const cogCounts = { 'Full': 0, 'Partial': 0, 'No': 0 };
+                platformsData.forEach(p => cogCounts[p.cogStatus]++);
+
+                new Chart(ctxDoughnut, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Full Support', 'Partial Support', 'No Support'],
+                        datasets: [{
+                            data: [cogCounts['Full'], cogCounts['Partial'], cogCounts['No']],
+                            backgroundColor: ['#2dd4bf', '#fbbf24', '#f87171'],
+                            hoverBackgroundColor: ['#22d3ee', '#f59e0b', '#ef4444'],
+                            borderWidth: 3,
+                            borderColor: 'rgba(15, 23, 42, 0.8)',
+                            hoverBorderColor: 'rgba(15, 23, 42, 0.8)'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '68%',
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    padding: 20,
+                                    usePointStyle: true,
+                                    pointStyleWidth: 10,
+                                    color: '#94a3b8',
+                                    font: { size: 12, weight: '500' }
+                                }
+                            },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                                borderColor: 'rgba(148, 163, 184, 0.2)',
+                                borderWidth: 1,
+                                titleColor: '#e2e8f0',
+                                bodyColor: '#94a3b8',
+                                cornerRadius: 8,
+                                padding: 12,
+                                titleFont: { weight: '600' }
+                            }
+                        }
+                    }
+                });
+
+                chartsInitialized = true;
+            }
+
+            renderGrid();
+            initCharts();
+        });
+    </script>
+</body>
+
+</html>
